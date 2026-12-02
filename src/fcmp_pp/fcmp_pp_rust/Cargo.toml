@@ -1,0 +1,67 @@
+[package]
+name = "fcmp_pp_rust"
+version = "0.0.0"
+edition = "2021"
+
+[lib]
+name = "fcmp_pp_rust"
+crate-type = ["staticlib"]
+
+[dependencies]
+rand_core = { version = "0.6", default-features = false }
+
+multiexp = { version = "0.5", default-features = false, features = ["batch"] }
+ciphersuite = { version = "0.4.2", features = ["ed25519"] }
+dalek-ff-group = "0.5.0"
+helioselene = { path = "../../../external/monero-oxide-veylorah/crypto/helioselene" }
+
+generalized-bulletproofs = { path = "../../../external/monero-oxide-veylorah/crypto/generalized-bulletproofs" }
+ec-divisors = { path = "../../../external/monero-oxide-veylorah/crypto/divisors", features = ["ed25519"] }
+full-chain-membership-proofs = { path = "../../../external/monero-oxide-veylorah/crypto/fcmps" }
+
+monero-fcmp-plus-plus-generators = { path = "../../../external/monero-oxide-veylorah/monero-oxide/ringct/fcmp++/generators" }
+monero-fcmp-plus-plus = { path = "../../../external/monero-oxide-veylorah/monero-oxide/ringct/fcmp++", features = ["multisig"] }
+
+monero-ed25519 = { path = "../../../external/monero-oxide-veylorah/monero-oxide/ed25519" }
+std-shims = { version = "0.1.5", default-features = false }
+
+# Veylorah FCMP++ multisig (legacy-format accounts, FROST SA/L via upstream SalLegacyAlgorithm)
+zeroize = { version = "1", default-features = false, features = ["std"] }
+rand_chacha = { version = "0.3", default-features = false, features = ["std"] }
+flexible-transcript = { version = "0.3", default-features = false, features = ["std", "recommended"] }
+modular-frost = { version = "0.11", default-features = false, features = ["ed25519"] }
+
+[patch.crates-io]
+crypto-bigint = { git = "https://github.com/kayabaNerve/crypto-bigint", branch = "c-repr" }
+
+[profile.dev]
+lto = "off"
+panic = "abort"
+overflow-checks = true
+
+[profile.release]
+lto = "thin"
+panic = "abort"
+overflow-checks = true
+codegen-units = 1
+
+[profile.dev.package]
+subtle = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+
+ff = { opt-level = 3 }
+group = { opt-level = 3 }
+
+crypto-bigint = { opt-level = 3 }
+dalek-ff-group = { opt-level = 3 }
+helioselene = { opt-level = 3 }
+
+multiexp = { opt-level = 3 }
+
+ec-divisors = { opt-level = 3 }
+generalized-bulletproofs = { opt-level = 3 }
+generalized-bulletproofs-circuit-abstraction = { opt-level = 3 }
+generalized-bulletproofs-ec-gadgets = { opt-level = 3 }
+full-chain-membership-proofs = { opt-level = 3 }
+
+monero-fcmp-plus-plus = { opt-level = 3 }
