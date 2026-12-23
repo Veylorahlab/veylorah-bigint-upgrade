@@ -82,7 +82,7 @@ ff = { version = "0.13", default-features = false, features = ["bits"] }
 group = { version = "0.13", default-features = false }
 ciphersuite = { version = "0.4.2", default-features = false }
 
-crypto-bigint = { version = "0.5", default-features = false, features = ["zeroize"] }
+crypto-bigint = { version = "0.7.12", default-features = false, features = ["zeroize", "subtle"] }
 
 curve25519-dalek = { version = ">= 4.0, < 4.2.0", default-features = false, features = ["alloc", "zeroize", "digest", "group-bits", "precomputed-tables"] }
 

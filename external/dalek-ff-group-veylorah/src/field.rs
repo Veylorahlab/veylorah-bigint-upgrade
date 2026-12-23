@@ -12,9 +12,9 @@ use subtle::{
 };
 
 use crypto_bigint::{
-  Integer, NonZero, Encoding, U256, U512,
-  modular::constant_mod::{ResidueParams, Residue},
-  impl_modulus,
+  NonZero, U256, U512,
+  modular::{ConstMontyParams, ConstMontyForm},
+  const_monty_params,
 };
 
 use group::ff::{Field, PrimeField, FieldBits, PrimeFieldBits, FromUniformBytes};
@@ -24,41 +24,46 @@ use crate::{u8_from_bool, constant_time, math_op, math};
 // 2 ** 255 - 19
 // Uses saturating_sub because checked_sub isn't available at compile time
 const MODULUS: U256 = U256::from_u8(1).shl_vartime(255).saturating_sub(&U256::from_u8(19));
-const WIDE_MODULUS: U512 = U256::ZERO.concat(&MODULUS);
+// `concat` takes the low half as `self` and the high half as its argument
+#[cfg(test)]
+const WIDE_MODULUS: U512 = MODULUS.concat(&U256::ZERO);
+const NON_ZERO_MODULUS: NonZero<U256> = NonZero::<U256>::new_unwrap(MODULUS);
 
-impl_modulus!(
+const_monty_params!(
   FieldModulus,
   U256,
   // 2 ** 255 - 19
   "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffed"
 );
-type ResidueType = Residue<FieldModulus, { FieldModulus::LIMBS }>;
+type ResidueType = ConstMontyForm<FieldModulus, { FieldModulus::LIMBS }>;
 
 /// A constant-time implementation of the Ed25519 field.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Zeroize)]
 #[repr(transparent)]
 pub struct FieldElement(ResidueType);
 
+const FOUR: core::num::NonZeroU8 = core::num::NonZeroU8::new(4).unwrap();
+const EIGHT: core::num::NonZeroU8 = core::num::NonZeroU8::new(8).unwrap();
+
 // Square root of -1.
 // Formula from RFC-8032 (modp_sqrt_m1/sqrt8k5 z)
 // 2 ** ((MODULUS - 1) // 4) % MODULUS
 const SQRT_M1: FieldElement = FieldElement(
   ResidueType::new(&U256::from_u8(2))
-    .pow(&MODULUS.saturating_sub(&U256::ONE).wrapping_div(&U256::from_u8(4))),
+    .pow(&MODULUS.saturating_sub(&U256::ONE).wrapping_div(&NonZero::<U256>::from_u8(FOUR))),
 );
 
 // Constant useful in calculating square roots (RFC-8032 sqrt8k5's exponent used to calculate y)
 const MOD_3_8: FieldElement = FieldElement(ResidueType::new(
-  &MODULUS.saturating_add(&U256::from_u8(3)).wrapping_div(&U256::from_u8(8)),
+  &MODULUS.saturating_add(&U256::from_u8(3)).wrapping_div(&NonZero::<U256>::from_u8(EIGHT)),
 ));
 
 // Constant useful in sqrt_ratio_i (sqrt(u / v))
 const MOD_5_8: FieldElement = FieldElement(ResidueType::sub(&MOD_3_8.0, &ResidueType::ONE));
 
 fn reduce(x: U512) -> ResidueType {
-  ResidueType::new(&U256::from_le_slice(
-    &x.rem(&NonZero::new(WIDE_MODULUS).unwrap()).to_le_bytes()[.. 32],
-  ))
+  // Constant time with respect to `x`. The remainder is already 256 bits wide
+  ResidueType::new(&x.rem(&NON_ZERO_MODULUS))
 }
 
 constant_time!(FieldElement, ResidueType);
@@ -107,7 +112,7 @@ impl Field for FieldElement {
   fn random(mut rng: impl RngCore) -> Self {
     let mut bytes = [0; 64];
     rng.fill_bytes(&mut bytes);
-    FieldElement(reduce(U512::from_le_bytes(bytes)))
+    FieldElement(reduce(U512::from_le_slice(&bytes)))
   }
 
   fn square(&self) -> Self {
@@ -164,7 +169,9 @@ impl PrimeField for FieldElement {
   const NUM_BITS: u32 = 255;
   const CAPACITY: u32 = 254;
 
-  const TWO_INV: Self = FieldElement(ResidueType::new(&U256::from_u8(2)).invert().0);
+  const TWO_INV: Self = FieldElement(
+    ResidueType::new(&U256::from_u8(2)).invert().expect_copied("2 was not invertible"),
+  );
 
   // This was calculated with the method from the ff crate docs
   // SageMath GF(modulus).primitive_element()
@@ -179,7 +186,8 @@ impl PrimeField for FieldElement {
     "2b8324804fc1df0b2b4d00993dfbd7a72f431806ad2fe478c4ee1b274a0ea0b0",
   )));
   // Self::ROOT_OF_UNITY.invert()
-  const ROOT_OF_UNITY_INV: Self = FieldElement(Self::ROOT_OF_UNITY.0.invert().0);
+  const ROOT_OF_UNITY_INV: Self =
+    FieldElement(Self::ROOT_OF_UNITY.0.invert().expect_copied("root of unity was not invertible"));
 
   // This was calculated via the formula from the ff crate docs
   // Self::MULTIPLICATIVE_GENERATOR ** (2 ** Self::S)
@@ -188,15 +196,15 @@ impl PrimeField for FieldElement {
   )));
 
   fn from_repr(bytes: [u8; 32]) -> CtOption<Self> {
-    let res = U256::from_le_bytes(bytes);
-    CtOption::new(Self(ResidueType::new(&res)), res.ct_lt(&MODULUS))
+    let res = U256::from_le_slice(&bytes);
+    CtOption::new(Self(ResidueType::new(&res)), ConstantTimeLess::ct_lt(&res, &MODULUS))
   }
   fn to_repr(&self) -> [u8; 32] {
-    self.0.retrieve().to_le_bytes()
+    self.0.retrieve().to_le_bytes().into()
   }
 
   fn is_odd(&self) -> Choice {
-    self.0.retrieve().is_odd()
+    self.0.retrieve().is_odd().into()
   }
 
   fn from_u128(num: u128) -> Self {
@@ -212,7 +220,7 @@ impl PrimeFieldBits for FieldElement {
   }
 
   fn char_le_bits() -> FieldBits<Self::ReprBits> {
-    MODULUS.to_le_bytes().into()
+    <[u8; 32]>::from(MODULUS.to_le_bytes()).into()
   }
 }
 
@@ -221,14 +229,14 @@ impl FieldElement {
   ///
   /// This will reduce the `U256` by the modulus, into a member of the field.
   pub const fn from_u256(u256: &U256) -> Self {
-    FieldElement(Residue::new(u256))
+    FieldElement(ConstMontyForm::new(u256))
   }
 
   /// Create a `FieldElement` from the reduction of a 512-bit number.
   ///
   /// The bytes are interpreted in little-endian format.
   pub fn wide_reduce(value: [u8; 64]) -> Self {
-    FieldElement(reduce(U512::from_le_bytes(value)))
+    FieldElement(reduce(U512::from_le_slice(&value)))
   }
 
   /// Perform an exponentiation.
@@ -348,7 +356,7 @@ impl<'a> Product<&'a FieldElement> for FieldElement {
 fn test_wide_modulus() {
   let mut wide = [0; 64];
   wide[.. 32].copy_from_slice(&MODULUS.to_le_bytes());
-  assert_eq!(wide, WIDE_MODULUS.to_le_bytes());
+  assert_eq!(wide.as_slice(), WIDE_MODULUS.to_le_bytes().as_ref());
 }
 
 #[test]
@@ -363,7 +371,7 @@ fn test_sqrt_m1() {
   assert_eq!(
     SQRT_M1,
     FieldElement::from(2u8).pow(FieldElement(ResidueType::new(
-      &(FieldElement::ZERO - FieldElement::ONE).0.retrieve().wrapping_div(&U256::from(4u8))
+      &(FieldElement::ZERO - FieldElement::ONE).0.retrieve().wrapping_div(&NonZero::<U256>::from_u8(FOUR))
     )))
   );
 }
