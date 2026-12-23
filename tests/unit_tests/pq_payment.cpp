@@ -280,6 +280,11 @@ TEST(pq_payment, inactive_before_the_fork)
 // Verifier on the saved frames
 // ---------------------------------------------------------------------------------
 
+TEST(pq_payment, verifier_failures_are_contained)
+{
+  EXPECT_TRUE(pq::selftest());
+}
+
 TEST(pq_payment, lab_frames_verify_on_regtest)
 {
   for (const char *name : LAB_A8)

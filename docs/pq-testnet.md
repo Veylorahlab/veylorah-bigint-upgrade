@@ -136,8 +136,12 @@ Not done, in the order they are needed:
    - Persistence: the pool state is in memory. It needs LMDB tables written in the same
      transaction as the block, and rebuild on start.
    - `src/CMakeLists.txt`: `add_subdirectory(pq)`; cross-compilation targets for the Rust
-     crate as `fcmp_pp_rust` has them. Two Rust static libraries then end up in one binary;
-     see "Checked" below.
+     crate as `fcmp_pp_rust` has them. The node then holds two Rust static libraries, which
+     do not link together as cargo produces them; `src/pq/pq_rust/CMakeLists.txt` makes the
+     verifier's symbols local to solve that on Linux. macOS and Windows builds need their
+     own answer (or one combined Rust library).
+   - Start-up: call `pq::selftest()` on a network that permits PQ payments and refuse to
+     start if it fails.
    - Limits and policy: minimum fee, PQ payments per block, relay rules.
 2. **Deposits.** `pool_state::add_deposit` trusts its caller to have removed the same amount
    from the transparent side. A deposit transaction that burns a public amount of VEY has to
@@ -186,6 +190,10 @@ so a generated payment cannot be spent onward. That needs the wallet.
 - The note tree matches the lab's independent Python model, and the root this code computes
   from two deposits is the root a real proof was made against.
 - Disconnecting blocks restores tags, notes, anchors and balance exactly.
+- The verifier library and the FCMP++ library link into one program in either order, and
+  the verifier still turns an internal failure into a rejection there
+  (`tests/pq/link-with-fcmp.sh`). The FCMP++ crate's own tests are unaffected: no existing
+  file is changed.
 
 ## For the reviewer
 
@@ -203,7 +211,11 @@ Decisions and known weak points, most important first.
    is replaced by panics; the configuration is cached per thread.
 3. **A panic inside the proof library is caught and treated as an invalid proof.** If such a
    panic could depend on the machine (memory, stack depth), nodes could disagree. Malformed
-   proofs are otherwise bounded: 1 MiB decode budget, canonical re-encoding required.
+   proofs are otherwise bounded: 1 MiB decode budget, canonical re-encoding required. The
+   crate must be built with unwinding for this to work; `pq::selftest()` checks the built
+   library. The way the library is packaged for linking next to the FCMP++ library
+   (`ld -r`, then every symbol but the C interface made local) deserves a second pair of
+   eyes too.
 4. **Network tags.** Regtest uses the lab's `SYNTH001` so the saved lab frames work as test
    vectors; the test network uses `VEYTEST1`. Confirm, or choose a tag per test-network
    instance so frames cannot be replayed between two of them.
