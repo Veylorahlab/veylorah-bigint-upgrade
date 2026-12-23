@@ -49,8 +49,10 @@
 
 /// A constant-time implementation of the Ed25519 field.
 /// This type is expected to be opaque to the C/C++ side, meaning only the Rust side should read/write
-/// its internal represenation. We're using a modified crypto-bigint crate for this type so that we
-/// can work with points and scalars across the FFI without tons of byte repr conversions.
+/// its internal represenation. It is passed by value so that we can work with points and scalars
+/// across the FFI without tons of byte repr conversions. Veylorah: crypto-bigint is no longer
+/// modified to give this type a C representation; the Rust side asserts its size and alignment at
+/// compile time instead (see the static assertions in src/lib.rs).
 struct SeleneScalar {
   uintptr_t _0[32 / sizeof(uintptr_t)];
 };
