@@ -479,12 +479,8 @@ fn c_interface() {
 // An internal panic of the verifier is a rejection, not a crash.
 #[test]
 fn panics_are_contained() {
-    let r = std::panic::catch_unwind(|| -> Result<PublicFields, Reject> { panic!("x") })
+    assert_eq!(ffi::vey_pq_selftest(), 0);
+    let r = std::panic::catch_unwind(|| -> Result<PublicFields, Reject> { panic!("deliberate") })
         .unwrap_or(Err(Reject::Internal));
-    assert_eq!(r, Reject::Internal.into_err());
-}
-impl Reject {
-    fn into_err(self) -> Result<PublicFields, Reject> {
-        Err(self)
-    }
+    assert_eq!(r, Err(Reject::Internal));
 }

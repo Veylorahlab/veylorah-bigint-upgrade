@@ -152,3 +152,19 @@ pub unsafe extern "C" fn vey_pq_note_leaf(opening: *const u8, amount: u64, out: 
             .map(|d| unsafe { out.copy_from_nonoverlapping(d.as_ptr(), 32) }),
     )
 }
+
+/// Checks, in the library as it was built and linked, that a panic is caught and comes back
+/// as a rejection. Returns 0 if it does. The node calls this once before it enables PQ
+/// payments: a build that aborts on panic would let one malformed frame stop the node, and
+/// such a build stops here instead, at start-up.
+#[unsafe(no_mangle)]
+pub extern "C" fn vey_pq_selftest() -> i32 {
+    let probe = || -> Result<PublicFields, Reject> {
+        // resume_unwind raises a panic without running the panic hook, so nothing is printed.
+        std::panic::resume_unwind(Box::new(()))
+    };
+    match catch_unwind(probe).unwrap_or(Err(Reject::Internal)) {
+        Err(Reject::Internal) => 0,
+        _ => Reject::Internal as i32,
+    }
+}

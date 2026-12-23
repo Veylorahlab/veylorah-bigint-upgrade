@@ -91,6 +91,11 @@ namespace pq
   // checked against the pool: see pool_state.
   verdict check_payment_stateless(network net, uint8_t hf_version, const uint8_t *blob, size_t len, payment &out);
 
+  // True if the verifier library, as built and linked into this binary, turns an internal
+  // failure into a rejection instead of stopping the process. The node must call this once
+  // on a network that permits PQ payments and refuse to start if it fails.
+  bool selftest();
+
   // Note-tree hashing, from the verifier library. Return false on a non-canonical input.
   bool tree_parent(const digest &left, const digest &right, digest &out);
   bool note_leaf(const digest &opening, uint64_t amount, digest &out);

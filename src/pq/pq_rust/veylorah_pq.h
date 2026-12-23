@@ -67,6 +67,11 @@ int32_t vey_pq_tree_parent(const uint8_t left[VEY_PQ_DIGEST_LEN],
 int32_t vey_pq_note_leaf(const uint8_t opening[VEY_PQ_DIGEST_LEN], uint64_t amount,
                          uint8_t out[VEY_PQ_DIGEST_LEN]);
 
+/* Start-up check of the library as built and linked: VEY_PQ_OK if an internal failure of
+ * the verifier is caught and reported as a rejection. Call once before enabling PQ
+ * payments; do not enable them if it returns anything else. */
+int32_t vey_pq_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

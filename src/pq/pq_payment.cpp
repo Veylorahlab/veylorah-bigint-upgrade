@@ -158,6 +158,11 @@ namespace pq
     return verify_payment_proof(net, out);
   }
 
+  bool selftest()
+  {
+    return vey_pq_selftest() == VEY_PQ_OK;
+  }
+
   bool tree_parent(const digest &left, const digest &right, digest &out)
   {
     return vey_pq_tree_parent(left.data(), right.data(), out.data()) == VEY_PQ_OK;
