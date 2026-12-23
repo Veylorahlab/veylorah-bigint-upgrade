@@ -49,6 +49,19 @@ panic = "abort"
 overflow-checks = true
 codegen-units = 1
 
+# Veylorah: crypto-bigint 0.7 documents that its constant-time behaviour assumes an optimized
+# build with `debug-assertions = false` and `overflow-checks = false`, and that either option can
+# introduce branches on secret values even when nothing overflows. This crate sets
+# `overflow-checks = true` for release builds, so it is switched back off for crypto-bigint and
+# the two crates its constant-time selection is built on. Their results are unaffected. Every
+# other crate keeps its overflow checks.
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
+
 [profile.dev.package]
 subtle = { opt-level = 3 }
 curve25519-dalek = { opt-level = 3 }

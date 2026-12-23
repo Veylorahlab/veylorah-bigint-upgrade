@@ -85,6 +85,25 @@ overflow-checks = true
 [profile.release]
 panic = "abort"
 overflow-checks = true
+# Veylorah: crypto-bigint 0.7 documents that its constant-time behaviour assumes an optimized
+# build with `debug-assertions = false` and `overflow-checks = false`, and that either option can
+# introduce branches on secret values even when nothing overflows. This workspace sets
+# `overflow-checks = true` for release builds, so it is switched back off for crypto-bigint and
+# the two crates its constant-time selection is built on. Their results are unaffected. Every
+# other crate keeps its overflow checks.
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
+[profile.bench.package.crypto-bigint]
+overflow-checks = false
+[profile.bench.package.ctutils]
+overflow-checks = false
+[profile.bench.package.cmov]
+overflow-checks = false
+
 # These do not respect the `panic` configuration value, so we don't provide them
 [profile.test]
 # panic = "abort" # https://github.com/rust-lang/issues/67650

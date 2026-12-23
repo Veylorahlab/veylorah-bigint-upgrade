@@ -47,6 +47,14 @@ panic = "abort"
 overflow-checks = true
 codegen-units = 1
 
+# As in src/fcmp_pp/fcmp_pp_rust/Cargo.toml (see the note there)
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
+
 [profile.test]
 opt-level = 3
 overflow-checks = true
