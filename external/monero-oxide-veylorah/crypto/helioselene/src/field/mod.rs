@@ -10,7 +10,7 @@ use zeroize::{DefaultIsZeroes, Zeroize as _};
 
 use rand_core::RngCore;
 
-use crypto_bigint::{NonZero, Word, Limb, U128, U256};
+use crypto_bigint::{NonZero, Limb, U128, U256};
 
 use group::ff::{Field, FieldBits, PrimeField, PrimeFieldBits, FromUniformBytes};
 

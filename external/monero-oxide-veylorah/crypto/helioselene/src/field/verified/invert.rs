@@ -9,8 +9,8 @@ use super::*;
 /// https://github.com/VeridiseAuditing/helioselene-dafny-proofs
 ///   /blob/9da40f40d62776d380f4423124ae7ca6b956f12b/src/crypto_bigint_0_5_5/Limb.dfy#L342-L355
 ///
-/// Veylorah: the two borrows are derived as words by `overflowing_sub`, not taken as `bool`s from
-/// `Word::overflowing_sub`. The values returned are identical for every input.
+/// Veylorah: the two borrows are produced as words by `overflowing_sub`, not taken as `bool`s
+/// from `Word::overflowing_sub`. The values returned are identical for every input.
 #[inline(always)]
 fn sub_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
   let (limb, borrow1) = overflowing_sub(a, b);
@@ -198,4 +198,33 @@ fn invert_3_66() {
   let three_66 =
     HelioseleneField::from_repr(U256::from(3u8).shl_vartime(66).to_le_bytes().into()).unwrap();
   assert_eq!(three_66.invert().unwrap() * three_66, HelioseleneField::ONE);
+}
+
+#[test]
+fn sub_with_bounded_overflow_matches_the_primitive_integers() {
+  use crypto_bigint::Word;
+
+  let words = [
+    0,
+    1,
+    2,
+    Word::MAX,
+    Word::MAX - 1,
+    Word::MAX >> 1,
+    (Word::MAX >> 1) + 1,
+    0x0123_4567 as Word,
+    !(0x0123_4567 as Word),
+  ];
+  for a in words {
+    for b in words {
+      for c in words {
+        let (difference, borrow1) = a.overflowing_sub(b);
+        let (difference, borrow2) = difference.overflowing_sub(c);
+        assert_eq!(
+          sub_with_bounded_overflow(Limb(a), Limb(b), Limb(c)),
+          (Limb(difference), Limb(Word::from(borrow1 | borrow2)))
+        );
+      }
+    }
+  }
 }
