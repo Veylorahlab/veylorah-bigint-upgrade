@@ -31,11 +31,84 @@ const MODULUS_255_DISTANCE: U128 = U128::from_be_hex("08cab7e2e6960ce8067af49720
 /// these functions which were formally verified. It also was formally verified:
 /// https://github.com/VeridiseAuditing/helioselene-dafny-proof
 ///   /blob/9da40f40d62776d380f4423124ae7ca6b956f12b/src/helioselene/field/Base.dfy#L266-L280
+///
+/// Veylorah: the two carries are no longer taken as `bool`s from `Word::overflowing_add` and
+/// converted back to a word. They are derived as words by `overflowing_add` below. The values
+/// returned are identical for every input.
 #[inline(always)]
 fn add_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
-  let (limb, carry1) = a.0.overflowing_add(b.0);
-  let (limb, carry2) = limb.overflowing_add(c.0);
-  (Limb(limb), Limb(Word::from(carry1 | carry2)))
+  let (limb, carry1) = overflowing_add(a, b);
+  let (limb, carry2) = overflowing_add(limb, c);
+  (limb, carry1 | carry2)
+}
+
+/// Add two words, returning the wrapped sum and the carry, which is zero or one.
+///
+/// Veylorah: this replaces `let (limb, carry) = a.0.overflowing_add(b.0)` followed by
+/// `Word::from(carry)`. A `bool` carry leaves the compiler free to turn the conversion, or a use
+/// of the result, into a branch on secret data, which crypto-bigint itself stopped relying on in
+/// 0.7.6. The carry out of the top bit is computed with word operations alone (Hacker's Delight,
+/// 2nd edition, section 2-13), so no `bool` exists at any point.
+#[inline(always)]
+pub(super) fn overflowing_add(a: Limb, b: Limb) -> (Limb, Limb) {
+  let sum = a.0.wrapping_add(b.0);
+  let carry = ((a.0 & b.0) | ((a.0 | b.0) & !sum)) >> (Word::BITS - 1);
+  (Limb(sum), Limb(carry))
+}
+
+/// Subtract a word from another, returning the wrapped difference and the borrow, which is zero
+/// or one.
+///
+/// Veylorah: the counterpart of `overflowing_add` above for `Word::overflowing_sub`.
+#[inline(always)]
+pub(super) fn overflowing_sub(a: Limb, b: Limb) -> (Limb, Limb) {
+  let difference = a.0.wrapping_sub(b.0);
+  let borrow = ((!a.0 & b.0) | ((!a.0 | b.0) & difference)) >> (Word::BITS - 1);
+  (Limb(difference), Limb(borrow))
+}
+
+#[test]
+fn word_carry_and_borrow_match_the_primitive_integers() {
+  use rand_core::RngCore as _;
+
+  // Seven edge cases, the rest random
+  let mut words = [0; 256];
+  words[.. 7].copy_from_slice(&[
+    0,
+    1,
+    2,
+    Word::MAX,
+    Word::MAX - 1,
+    Word::MAX >> 1,
+    (Word::MAX >> 1) + 1,
+  ]);
+  for word in &mut words[7 ..] {
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    {
+      *word = rand_core::OsRng.next_u64() as Word;
+    }
+  }
+
+  for a in &words {
+    for b in &words {
+      let (sum, carry) = a.overflowing_add(*b);
+      assert_eq!(overflowing_add(Limb(*a), Limb(*b)), (Limb(sum), Limb(Word::from(carry))));
+      let (difference, borrow) = a.overflowing_sub(*b);
+      assert_eq!(
+        overflowing_sub(Limb(*a), Limb(*b)),
+        (Limb(difference), Limb(Word::from(borrow)))
+      );
+
+      for c in [0, 1, Word::MAX] {
+        let (sum, carry1) = a.overflowing_add(*b);
+        let (sum, carry2) = sum.overflowing_add(c);
+        assert_eq!(
+          add_with_bounded_overflow(Limb(*a), Limb(*b), Limb(c)),
+          (Limb(sum), Limb(Word::from(carry1 | carry2)))
+        );
+      }
+    }
+  }
 }
 
 // The following methods correspond to the explicit "Additional verified methods"

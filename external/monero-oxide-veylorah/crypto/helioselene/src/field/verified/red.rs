@@ -18,8 +18,7 @@ pub(crate) fn red256(mut a: U256) -> HelioseleneField {
     );
   }
   for j in U128::LIMBS .. U256::LIMBS {
-    let (limb, carry_bool) = a.as_limbs()[j].0.overflowing_add(carry.0);
-    (a.as_mut_limbs()[j], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+    (a.as_mut_limbs()[j], carry) = overflowing_add(a.as_limbs()[j], carry);
   }
 
   // The resulting value is either reduced or within one reduction step as `3 * MODULUS > 2**256`
@@ -111,8 +110,7 @@ pub(crate) fn red512(wide: (U256, U256)) -> HelioseleneField {
     );
   }
   for i in U128::LIMBS .. U256::LIMBS {
-    let (limb, carry_bool) = limbs[i].0.overflowing_add(carry.0);
-    (limbs[i], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+    (limbs[i], carry) = overflowing_add(limbs[i], carry);
   }
 
   let mut res = U256::ZERO;

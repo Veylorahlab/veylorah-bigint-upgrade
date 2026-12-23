@@ -8,11 +8,14 @@ use super::*;
 /// following `invert` function, which was. It also was formally verified:
 /// https://github.com/VeridiseAuditing/helioselene-dafny-proofs
 ///   /blob/9da40f40d62776d380f4423124ae7ca6b956f12b/src/crypto_bigint_0_5_5/Limb.dfy#L342-L355
+///
+/// Veylorah: the two borrows are derived as words by `overflowing_sub`, not taken as `bool`s from
+/// `Word::overflowing_sub`. The values returned are identical for every input.
 #[inline(always)]
 fn sub_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
-  let (limb, borrow1) = a.0.overflowing_sub(b.0);
-  let (limb, borrow2) = limb.overflowing_sub(c.0);
-  (Limb(limb), Limb(Word::from(borrow1 | borrow2)))
+  let (limb, borrow1) = overflowing_sub(a, b);
+  let (limb, borrow2) = overflowing_sub(limb, c);
+  (limb, borrow1 | borrow2)
 }
 
 /// Binary GCD Algorithm 1, https://eprint.iacr.org/2020/972.
@@ -67,10 +70,8 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
       let mut a_diff_b = U256::ZERO;
       for l in 0 .. U256::LIMBS {
         // (a ^ x) is a logical NOT if `x` is set and a NOP if `x` is 0
-        let limb;
-        let carry_bool;
-        (limb, carry_bool) = (a_sub_b.as_limbs()[l] ^ a_lt_b).0.overflowing_add(carry.0);
-        (a_diff_b.as_mut_limbs()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+        (a_diff_b.as_mut_limbs()[l], carry) =
+          overflowing_add(a_sub_b.as_limbs()[l] ^ a_lt_b, carry);
       }
       a_diff_b
     };
@@ -149,10 +150,8 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
         binary OR.
       */
       // The carry is bounded to be `<= 1` and the low 128-bits of the modulus aren't full
-      let (limb, carry_bool) = (u_sub_v.as_limbs()[l] ^ should_negate)
-        .0
-        .overflowing_add(modulus_instances.wrapping_add(carry).0);
-      (u.as_mut_limbs()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+      (u.as_mut_limbs()[l], carry) =
+        overflowing_add(u_sub_v.as_limbs()[l] ^ should_negate, modulus_instances.wrapping_add(carry));
     }
     // Unroll the later iterations due to the structure of the XOR
     for l in U128::LIMBS .. U256::LIMBS {
