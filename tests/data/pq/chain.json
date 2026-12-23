@@ -1,0 +1,37 @@
+{
+  "profile": 8,
+  "network": "SYNTH001",
+  "deposits": [
+    {
+      "opening": "a7c94f7262d33f2ee3a311bed775fca9e7f7ce81a8c2df2f362dab44ca8dedb6",
+      "amount": 61,
+      "leaf": "dcb1f153d83de5a0abf5af309b7d9c9a0e926645de7a2e3c776fca5df2c06bf5"
+    },
+    {
+      "opening": "d7995d227dbf47f148b6fe400ea151af344c3d7891abf18e7756a2f80b7fc71a",
+      "amount": 47,
+      "leaf": "76fd53c96a593d88c28a37c37142f5c488afee10f24d6a6e25bf7f31f9e059cf"
+    }
+  ],
+  "root_after_deposits": "d80ecc0ddcfb8ef933945c89764090a11a4963273f4ef86c5e4a4a1916222d11",
+  "tags": [
+    "a5802a327310e9c46e61c864fe58a42e2e18209bcd961c03b0c7555276ad1fc7",
+    "6becf30cad18cd1f2a84b076c20a51b59dbcc4aecee3246582eb1eaeeb39fa10"
+  ],
+  "outputs": [
+    "4ddd764916c98ccde060f39d87916eb3821803b98d6e283a856da7dfd3290385",
+    "03e175cad86ae5ffdc85271deb270f366a79772df003f1ab8b422d1ce82b636a"
+  ],
+  "respend_outputs": [
+    "cbf37b01cb7c08478994164b313507c81a2012392c76f0229ffd059f186936fd",
+    "1bf619f998577422c0b91bd6db595dc4d63881048e467c299ace43d73fbe6efc"
+  ],
+  "fee": 7,
+  "pool_balance_after_deposits": 108,
+  "pool_balance_after_payment": 101,
+  "frames": [
+    "chain.a8",
+    "chain-respend.a8",
+    "chain-dupout.a8"
+  ]
+}

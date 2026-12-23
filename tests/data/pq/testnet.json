@@ -1,0 +1,36 @@
+{
+  "profile": 8,
+  "network": "VEYTEST1",
+  "deposits": [
+    {
+      "opening": "b4574e4071cff8a5407dc737194de0f655ab76f68888bc94fde6563ea94ce1d7",
+      "amount": 61,
+      "leaf": "3326d4476b4ffa46a67d5463df7be0e3a9f7ae431d2a904fb7384cf75c640b16"
+    },
+    {
+      "opening": "18c6d106df7b30325e6e31b6d47f9739c2a8aed98461b868609b3558a17cb94b",
+      "amount": 47,
+      "leaf": "043845439328ab1d14aacf510da519cb2b0877df87ad5db371c6f983ded1c733"
+    }
+  ],
+  "root_after_deposits": "b8ba030706af1826d1fc7e895e682c18ffb38b75f1df17eb36a0b27a2f65d405",
+  "tags": [
+    "311e09e13cb788b72541f5abe651e1a750942c8af1a8fc60a3e4a3007ab5e043",
+    "37d0d7aae06cfae270c32c64d216e6f3cde6591426da5b0243ba0510f3eeda39"
+  ],
+  "outputs": [
+    "bbc62f03ed810b62a418a411ae07efb8a27d8031ddd7cd929eda2d1021126fdd",
+    "78494835894d436870ae4bb4dd66359b6ecb8a2ee257332711041fc5e9755ced"
+  ],
+  "respend_outputs": [
+    "822cc4b9f17a37b5de9ea994302f020d504893e8c62786ace6ca097ce59676bf",
+    "3710106c364ea5a6b1c605043fb3d64964232527ab2d4f437ddf9d6eef2873c6"
+  ],
+  "fee": 7,
+  "pool_balance_after_deposits": 108,
+  "pool_balance_after_payment": 101,
+  "frames": [
+    "testnet.a8",
+    "testnet-respend.a8"
+  ]
+}
