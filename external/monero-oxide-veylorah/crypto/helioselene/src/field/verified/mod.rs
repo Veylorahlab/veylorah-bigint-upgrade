@@ -51,7 +51,7 @@ fn select_word(a: Limb, b: Limb, choice: Limb) -> Limb {
 /// Returns `(result, 0)` if successful, or `(wrapped value, Limb::MAX)` otherwise.
 #[inline(always)]
 fn sub_value(a: U256, b: U256) -> (U256, Limb) {
-  a.sbb(&b, Limb::ZERO)
+  a.borrowing_sub(&b, Limb::ZERO)
 }
 
 /// Reduce once if appropriate.
@@ -60,7 +60,7 @@ fn red1(a: U256) -> U256 {
   let (reduced, borrow) = sub_value(a, MODULUS);
   let mut out = U256::ZERO;
   for j in 0 .. U256::LIMBS {
-    out.as_limbs_mut()[j] = select_word(reduced.as_limbs()[j], a.as_limbs()[j], borrow);
+    out.as_mut_limbs()[j] = select_word(reduced.as_limbs()[j], a.as_limbs()[j], borrow);
   }
   out
 }
@@ -81,7 +81,7 @@ impl Sub for HelioseleneField {
     let plus_modulus = candidate.wrapping_add(&MODULUS);
     let mut out = U256::ZERO;
     for j in 0 .. U256::LIMBS {
-      out.as_limbs_mut()[j] =
+      out.as_mut_limbs()[j] =
         select_word(candidate.as_limbs()[j], plus_modulus.as_limbs()[j], underflowed);
     }
     Self(out)
@@ -110,13 +110,13 @@ impl Mul for HelioseleneField {
   type Output = Self;
   #[inline(always)]
   fn mul(self, b: Self) -> Self::Output {
-    red512(self.0.mul_wide(&b.0))
+    red512(self.0.widening_mul(&b.0))
   }
 }
 
 #[inline(always)]
 pub(super) fn square(value: &HelioseleneField) -> HelioseleneField {
-  red512(value.0.square_wide())
+  red512(value.0.widening_square())
 }
 
 #[inline(always)]
@@ -157,5 +157,5 @@ pub(super) fn from_repr(bytes: [u8; 32]) -> CtOption<HelioseleneField> {
 
 #[inline(always)]
 pub(super) fn to_repr(value: &HelioseleneField) -> [u8; 32] {
-  value.0.to_le_bytes()
+  value.0.to_le_bytes().into()
 }

@@ -8,10 +8,10 @@ const TWO_MODULUS_255_DISTANCE: U128 = U128::from_be_hex("11956fc5cd2c19d00cf5e9
 pub(crate) fn red256(mut a: U256) -> HelioseleneField {
   // If the highest bit is set, we clear it and add the distance to the modulus
   let high_bit = (a.as_limbs()[U256::LIMBS - 1] >> (Limb::BITS - 1)).wrapping_neg();
-  a.as_limbs_mut()[U256::LIMBS - 1] = a.as_limbs()[U256::LIMBS - 1] & (Limb::MAX >> 1);
+  a.as_mut_limbs()[U256::LIMBS - 1] = a.as_limbs()[U256::LIMBS - 1] & (Limb::MAX >> 1);
   let mut carry = Limb::ZERO;
   for j in 0 .. U128::LIMBS {
-    (a.as_limbs_mut()[j], carry) = add_with_bounded_overflow(
+    (a.as_mut_limbs()[j], carry) = add_with_bounded_overflow(
       a.as_limbs()[j],
       high_bit & MODULUS_255_DISTANCE.as_limbs()[j],
       carry,
@@ -19,7 +19,7 @@ pub(crate) fn red256(mut a: U256) -> HelioseleneField {
   }
   for j in U128::LIMBS .. U256::LIMBS {
     let (limb, carry_bool) = a.as_limbs()[j].0.overflowing_add(carry.0);
-    (a.as_limbs_mut()[j], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+    (a.as_mut_limbs()[j], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
   }
 
   // The resulting value is either reduced or within one reduction step as `3 * MODULUS > 2**256`
@@ -47,10 +47,10 @@ pub(crate) fn red512(wide: (U256, U256)) -> HelioseleneField {
   let mut carry;
   for i in U128::LIMBS .. U256::LIMBS {
     (limbs[i], carry) =
-      limbs[i].mac(limbs[U256::LIMBS + i], TWO_MODULUS_255_DISTANCE.as_limbs()[0], Limb::ZERO);
+      limbs[U256::LIMBS + i].carrying_mul_add(TWO_MODULUS_255_DISTANCE.as_limbs()[0], limbs[i], Limb::ZERO);
     for j in 1 .. U128::LIMBS {
       (limbs[i + j], carry) =
-        limbs[i + j].mac(limbs[U256::LIMBS + i], TWO_MODULUS_255_DISTANCE.as_limbs()[j], carry);
+        limbs[U256::LIMBS + i].carrying_mul_add(TWO_MODULUS_255_DISTANCE.as_limbs()[j], limbs[i + j], carry);
     }
     carries[i + U128::LIMBS] = carry;
   }
@@ -88,10 +88,10 @@ pub(crate) fn red512(wide: (U256, U256)) -> HelioseleneField {
   // Perform the 128-bit multiplication with the next highest bits
   for i in 0 .. U128::LIMBS {
     (limbs[i], carry) =
-      limbs[i].mac(limbs[U256::LIMBS + i], TWO_MODULUS_255_DISTANCE.as_limbs()[0], Limb::ZERO);
+      limbs[U256::LIMBS + i].carrying_mul_add(TWO_MODULUS_255_DISTANCE.as_limbs()[0], limbs[i], Limb::ZERO);
     for j in 1 .. U128::LIMBS {
       (limbs[i + j], carry) =
-        limbs[i + j].mac(limbs[U256::LIMBS + i], TWO_MODULUS_255_DISTANCE.as_limbs()[j], carry);
+        limbs[U256::LIMBS + i].carrying_mul_add(TWO_MODULUS_255_DISTANCE.as_limbs()[j], limbs[i + j], carry);
     }
     carries[i + U128::LIMBS] = carry;
   }
@@ -116,7 +116,7 @@ pub(crate) fn red512(wide: (U256, U256)) -> HelioseleneField {
   }
 
   let mut res = U256::ZERO;
-  res.as_limbs_mut().copy_from_slice(&limbs[.. U256::LIMBS]);
+  res.as_mut_limbs().copy_from_slice(&limbs[.. U256::LIMBS]);
   // Convert `res` to a valid scalar
   red256(res)
 }
@@ -127,27 +127,26 @@ pub(crate) fn red512(wide: (U256, U256)) -> HelioseleneField {
 mod tests_assuming_64_bits {
   use super::*;
 
+  // `Uint::split` returns `(lo, hi)`
   #[inline(always)]
-  fn lo_hi_split<T, S: crypto_bigint::Split<Output = T>>(a: &S) -> (T, T) {
-    let (hi, lo) = a.split();
-    (lo, hi)
+  fn lo_hi_split(a: &crypto_bigint::U512) -> (U256, U256) {
+    a.split()
   }
 
-  #[inline(always)]
-  fn lo_hi_concat<T, S: crypto_bigint::Concat<Output = T>>(a: &S, b: &S) -> T {
-    S::concat(b, a)
-  }
+  // `Uint::rem` reduces a 512-bit value by the 256-bit modulus directly
+  const NON_ZERO_MODULUS: crypto_bigint::NonZero<U256> =
+    crypto_bigint::NonZero::<U256>::new_unwrap(MODULUS);
 
   #[test]
   fn test_reduction_of_each_bit() {
-    for b in 0 .. 512usize {
-      let to_reduce = crypto_bigint::U512::ONE << b;
-      let reduced = to_reduce.checked_rem(&lo_hi_concat(&MODULUS, &U256::ZERO)).unwrap();
+    for b in 0 .. 512u32 {
+      let to_reduce = crypto_bigint::U512::ONE.shl_vartime(b);
+      let reduced = to_reduce.rem(&NON_ZERO_MODULUS);
 
       if b < 256 {
         let reduced_apo = red256(lo_hi_split(&to_reduce).0);
         assert_eq!(
-          &reduced.as_limbs()[.. 4],
+          reduced.as_limbs(),
           reduced_apo.0.as_limbs(),
           "failed to reduce the 256-bit 1 << {b}"
         );
@@ -155,7 +154,7 @@ mod tests_assuming_64_bits {
 
       let reduced_apo = red512(lo_hi_split(&to_reduce));
       assert_eq!(
-        &reduced.as_limbs()[.. 4],
+        reduced.as_limbs(),
         reduced_apo.0.as_limbs(),
         "failed to reduce the 512-bit 1 << {b}"
       );

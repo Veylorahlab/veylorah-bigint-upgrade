@@ -612,19 +612,26 @@ mod ed25519 {
         .expect("valid point compressed had an invalid coordinate");
 
       use crypto_bigint::{
-        modular::runtime_mod::{DynResidueParams, DynResidue},
-        U256,
+        modular::{FixedMontyParams, FixedMontyForm},
+        Odd, U256,
       };
-      const MODULUS: DynResidueParams<{ U256::LIMBS }> =
-        DynResidueParams::new(&U256::ONE.shl_vartime(255).wrapping_sub(&U256::from_u64(19)));
+      // 2**255 - 19
+      const MODULUS: FixedMontyParams<{ U256::LIMBS }> =
+        FixedMontyParams::new_vartime(Odd::<U256>::from_be_hex(
+          "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffed",
+        ));
 
       // Recover the x coordinate
       let edwards_y_sq = edwards_y * edwards_y;
 
       const D: FieldElement = FieldElement::from_u256(
-        &DynResidue::new(&U256::from_u64(121_665), MODULUS)
+        &FixedMontyForm::new(&U256::from_u64(121_665), &MODULUS)
           .neg()
-          .mul(&DynResidue::new(&U256::from_u64(121_666), MODULUS).invert().0)
+          .mul(
+            &FixedMontyForm::new(&U256::from_u64(121_666), &MODULUS)
+              .invert()
+              .expect_copied("121666 was not invertible"),
+          )
           .retrieve(),
       );
 
@@ -643,8 +650,12 @@ mod ed25519 {
       );
 
       const Y_TO_X_MAP_CONST: FieldElement = FieldElement::from_u256(
-        &DynResidue::new(&U256::from_u64(486_662), MODULUS)
-          .mul(&DynResidue::new(&U256::from_u64(3), MODULUS).invert().0)
+        &FixedMontyForm::new(&U256::from_u64(486_662), &MODULUS)
+          .mul(
+            &FixedMontyForm::new(&U256::from_u64(3), &MODULUS)
+              .invert()
+              .expect_copied("3 was not invertible"),
+          )
           .retrieve(),
       );
 
@@ -657,13 +668,13 @@ mod ed25519 {
           .expect("couldn't map non-identity Ed25519 point's y coordinate to Wei25519 x")) +
         Y_TO_X_MAP_CONST;
 
-      const C_SQUARE: DynResidue<{ U256::LIMBS }> =
-        DynResidue::new(&U256::from_u64(486_662 + 2), MODULUS).neg();
-      const C_I: DynResidue<{ U256::LIMBS }> =
-        C_SQUARE.pow(&MODULUS.modulus().wrapping_add(&U256::from_u64(3)).shr_vartime(3));
-      const SQRT_M1: DynResidue<{ U256::LIMBS }> = DynResidue::new(
+      const C_SQUARE: FixedMontyForm<{ U256::LIMBS }> =
+        FixedMontyForm::new(&U256::from_u64(486_662 + 2), &MODULUS).neg();
+      const C_I: FixedMontyForm<{ U256::LIMBS }> = C_SQUARE
+        .pow(&MODULUS.modulus().as_ref().wrapping_add(&U256::from_u64(3)).shr_vartime(3));
+      const SQRT_M1: FixedMontyForm<{ U256::LIMBS }> = FixedMontyForm::new(
         &U256::from_be_hex("2b8324804fc1df0b2b4d00993dfbd7a72f431806ad2fe478c4ee1b274a0ea0b0"),
-        MODULUS,
+        &MODULUS,
       );
       const C: FieldElement = FieldElement::from_u256(&C_I.mul(&SQRT_M1).neg().retrieve());
       debug_assert_eq!(C.square(), FieldElement::from_u256(&C_SQUARE.retrieve()));

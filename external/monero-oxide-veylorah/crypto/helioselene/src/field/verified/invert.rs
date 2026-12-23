@@ -39,7 +39,7 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
     let mut borrow = Limb::ZERO;
     let mut a_sub_b = U256::ZERO;
     for l in 0 .. U256::LIMBS {
-      (a_sub_b.as_limbs_mut()[l], borrow) =
+      (a_sub_b.as_mut_limbs()[l], borrow) =
         sub_with_bounded_overflow(a.as_limbs()[l], b.as_limbs()[l], borrow);
     }
     let a_lt_b = borrow.wrapping_neg();
@@ -52,7 +52,7 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
     fn select(a: &U256, b: &U256, choice: Limb) -> U256 {
       let mut res = U256::ZERO;
       for l in 0 .. U256::LIMBS {
-        res.as_limbs_mut()[l] = select_word(a.as_limbs()[l], b.as_limbs()[l], choice);
+        res.as_mut_limbs()[l] = select_word(a.as_limbs()[l], b.as_limbs()[l], choice);
       }
       res
     }
@@ -70,7 +70,7 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
         let limb;
         let carry_bool;
         (limb, carry_bool) = (a_sub_b.as_limbs()[l] ^ a_lt_b).0.overflowing_add(carry.0);
-        (a_diff_b.as_limbs_mut()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+        (a_diff_b.as_mut_limbs()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
       }
       a_diff_b
     };
@@ -90,7 +90,7 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
     let mut borrow = Limb::ZERO;
     let mut u_sub_v = U256::ZERO;
     for l in 0 .. U256::LIMBS {
-      (u_sub_v.as_limbs_mut()[l], borrow) =
+      (u_sub_v.as_mut_limbs()[l], borrow) =
         sub_with_bounded_overflow(u.as_limbs()[l], v.as_limbs()[l] & a_is_odd, borrow);
     }
     let u_sub_v_neg = borrow.wrapping_neg();
@@ -152,16 +152,16 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
       let (limb, carry_bool) = (u_sub_v.as_limbs()[l] ^ should_negate)
         .0
         .overflowing_add(modulus_instances.wrapping_add(carry).0);
-      (u.as_limbs_mut()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
+      (u.as_mut_limbs()[l], carry) = (Limb(limb), Limb(Word::from(carry_bool)));
     }
     // Unroll the later iterations due to the structure of the XOR
     for l in U128::LIMBS .. U256::LIMBS {
       let modulus_instances = MODULUS.as_limbs()[l] & add_one_modulus;
 
-      (u.as_limbs_mut()[l], carry) =
+      (u.as_mut_limbs()[l], carry) =
         add_with_bounded_overflow(u_sub_v.as_limbs()[l] ^ should_negate, modulus_instances, carry);
     }
-    u.as_limbs_mut()[U256::LIMBS - 1] =
+    u.as_mut_limbs()[U256::LIMBS - 1] =
       u.as_limbs()[U256::LIMBS - 1] | (add_two_modulus << (Limb::BITS - 1));
 
     // Set `v` to the `u` from the start if `(a & 1) & (a < b)`
@@ -197,6 +197,6 @@ pub(crate) fn invert(value: &HelioseleneField) -> CtOption<HelioseleneField> {
 #[test]
 fn invert_3_66() {
   let three_66 =
-    HelioseleneField::from_repr(U256::from(3u8).shl_vartime(66).to_le_bytes()).unwrap();
+    HelioseleneField::from_repr(U256::from(3u8).shl_vartime(66).to_le_bytes().into()).unwrap();
   assert_eq!(three_66.invert().unwrap() * three_66, HelioseleneField::ONE);
 }
