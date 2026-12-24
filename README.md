@@ -42,9 +42,22 @@ uses it directly must be ported.
 
 ## Status
 
-Steps 1 to 3 are done on the branch `bigint-0.7-port`. Step 4 is written up below but not done
-(the drivers are in the other repository). Step 5 has not started. Nothing here has been
-reviewed by a second person yet, and nothing should go near the wallet before it has.
+Steps 1 to 4 are done on the branch `bigint-0.7-port`. Step 5 has not started. Nothing here has
+been reviewed by a second person yet, and nothing should go near the wallet before it has.
+
+Step 4 produced three things the review has to decide on (details in "Step 4" and
+"C interface" below):
+
+- **`red256` is not constant time as compiled.** BINSEC reports a branch on the top bit of its
+  input on x86_64 and on aarch64. Nothing calls `red256`, so the code is not in the library the
+  wallet links, but it sits in the verified module ready to be used.
+- **The port does not build for 32-bit ARM (ARMv7).** crypto-bigint 0.7 uses 64-bit limbs there,
+  which changes the alignment of the types C holds by value from 4 to 8. The static assertions
+  stop the build. The 0.5.5 baseline builds and runs on that target.
+- **`ConstMontyForm::invert` on x86_64 is "secure" only with a hand-written model** of one SSE
+  instruction BINSEC cannot decode; without the model the result is "unknown".
+
+Every other driver, 67 of 69 on each of x86_64 and aarch64, is reported secure.
 
 crypto-bigint is now 0.7.12, the latest 0.7 release. Outputs are unchanged: the comparison tool
 described below reports every value identical to the 0.5.5 build.
@@ -60,7 +73,9 @@ described below reports every value identical to the 0.5.5 build.
 | `external/monero-oxide-veylorah/monero-oxide/primitives` | Its crypto-bigint dependency is removed. It was never used in code; it only pinned a minimum version. |
 | Both `Cargo.toml` roots | `[patch.crates-io]` points dalek-ff-group at the forks. The `c-repr` crypto-bigint patch is gone. crypto-bigint, ctutils and cmov are built with `overflow-checks = false` (see below). |
 | `src/fcmp_pp/fcmp_pp_rust/src/lib.rs` | Static assertions for the layout of all four types C holds by value; one lint silenced (see "C interface"). |
-| `tools/fcmp-vectors`, `tools/c-abi-check` | New. The byte-for-byte comparison against the 0.5.5 build. |
+| `tools/fcmp-vectors`, `tools/c-abi-check` | New. The byte-for-byte comparison against the 0.5.5 build. `c-abi-check/run.sh` can build for and run on another target (`TARGET`, `CC`, `RUNNER`, `LIBS`, `CARGO_ARGS`). |
+| `external/checkct-0.7` | New. The constant-time drivers (cargo-checkct / BINSEC) for crypto-bigint 0.7.12, ctutils, cmov, both dalek-ff-group forks and helioselene, with the model of `movmskps` and its test from `Veylorahlab/veylorah`. |
+| `external/monero-oxide-veylorah/crypto/helioselene` | A `checkct` feature, off by default, which lets the drivers call the private carry, borrow and reduction functions. Without it the crate compiles exactly as before. |
 
 `external/monero-oxide-veylorah/VEYLORAH-FORK.md` lists every change to that tree.
 
@@ -80,8 +95,10 @@ same primitive on the two's complement (`a + !b + 1`, borrow = 1 - carry).
   a field multiplication and doubled an inversion, so it was replaced (both are in the history).
 - This is inside the code Veridise verified. Their proofs covered the old text, so the
   equivalence has to be part of the review.
-- "No `bool` in the source" is not the same as "no branch in the binary". That is what the
-  constant-time drivers of step 4 are for, and they have not been run on this code.
+- "No `bool` in the source" is not the same as "no branch in the binary". The constant-time
+  drivers of step 4 have now been run on this code: both helpers, `add_with_bounded_overflow`,
+  `sub_with_bounded_overflow`, `red512` and `invert` are reported secure on x86_64 and aarch64.
+  `red256` is not, for a reason unrelated to the carries (see "Step 4").
 
 ### Build settings crypto-bigint 0.7 needs
 
@@ -122,11 +139,43 @@ crypto-bigint's `Uint` and `Residue`. crypto-bigint 0.7.12 is used as published,
   field, plain limbs for the Helios/Selene field). `fcmp-vectors` compares the raw memory of
   scalars and points.
 
-Not checked: by-value passing on the other targets the wallet builds for (aarch64, armv7, i686,
-riscv64, Windows). `tools/c-abi-check` should be run on each, or at least on aarch64 and one
-32-bit target, before a release. If relying on this is not acceptable, the alternative is a
-one-line `#[repr(C)]` fork of crypto-bigint 0.7.12, which brings back the patch this step was
-meant to remove.
+`tools/c-abi-check` has since been run on three more targets. For each one the 0.5.5 baseline
+(`main`, 03e6128) and this branch were cross-compiled, linked into the C program with the
+target's C compiler, and the program was executed under an emulator:
+
+| Target | C compiler | Run with | Baseline 0.5.5 | This branch |
+|---|---|---|---|---|
+| x86_64-unknown-linux-gnu | gcc 13 | natively | 31 lines | identical |
+| aarch64-unknown-linux-gnu | aarch64-linux-gnu-gcc 13 | qemu-aarch64 8.2 | identical to x86_64 | identical to the baseline |
+| x86_64-pc-windows-gnu | x86_64-w64-mingw32-gcc 13 | wine 9.0 | identical to x86_64 after removing CR | identical to the baseline |
+| armv7-unknown-linux-gnueabihf | arm-linux-gnueabihf-gcc 13 | qemu-arm 8.2 | identical to x86_64 | **does not compile** |
+
+The list of exported C symbols of `libfcmp_pp_rust.a` is also the same in both builds for
+aarch64 and Windows.
+
+**ARMv7.** crypto-bigint 0.7 chooses its limb size with the `cpubits` crate, which uses 64-bit
+limbs on ARMv7 although pointers are 32 bits wide. `Uint` is then aligned to 8 bytes, while
+`fcmp++.h` declares the scalars as `uintptr_t[8]`, aligned to 4. Size and byte content are the
+same, but AAPCS passes an 8-aligned value differently from a 4-aligned one, so C and Rust would
+disagree on by-value arguments. The alignment assertions in `lib.rs` catch this, and the build
+fails with "expected an array with a size of 4, found one with a size of 8" for all four types.
+Building with `RUSTFLAGS='--cfg cpubits="32"'`, the override `cpubits` documents, restores
+32-bit limbs: the branch then builds and its output is identical to the baseline's. Whether to
+ship that flag for 32-bit ARM, to change `fcmp++.h` for it, or to drop the target is open. The
+vectors of `tools/fcmp-vectors` have not been run on any 32-bit target. wasm32 is promoted to
+64-bit limbs in the same way.
+
+Limits of these runs:
+
+- The Rust standard library for the cross targets was built from source (`-Zbuild-std` with
+  Rust 1.97.0 and `RUSTC_BOOTSTRAP=1`), because the prebuilt one could not be downloaded on the
+  build machine. Both trees were built the same way. A release build links the prebuilt
+  standard library.
+- Emulators, not hardware. Windows means the GNU toolchain; MSVC, macOS, i686 and riscv64 were
+  not run.
+
+If relying on this is not acceptable, the alternative is a one-line `#[repr(C)]` fork of
+crypto-bigint 0.7.12, which brings back the patch this step was meant to remove.
 
 ### Tests
 
@@ -141,7 +190,8 @@ could not be downloaded on the build machine, so that workspace was run with
 | FCMP++ crate with its multisig tests, which the workspace run leaves out | `cargo test --release -p monero-fcmp-plus-plus --features multisig` | 4 passed, 0 failed |
 | dalek-ff-group forks | `cargo test --release` in each | 7 passed (0.5.0), 5 passed (0.4.6) |
 | Byte-identical to 0.5.5 | `cargo test --release` in `tools/fcmp-vectors` | 2 passed, 0 failed: all 4641 values identical |
-| C ABI | `tools/c-abi-check/run.sh \| cmp - tools/c-abi-check/expected-64-bit-little-endian.txt` | identical (31 lines), x86_64 |
+| C ABI | `tools/c-abi-check/run.sh \| cmp - tools/c-abi-check/expected-64-bit-little-endian.txt` | identical (31 lines) on x86_64, aarch64 and x86_64 Windows; does not compile for ARMv7 (see "C interface") |
+| Constant time | `cargo checkct run -d external/checkct-0.7` | 67 of 69 secure on each of x86_64 and aarch64; `red256` insecure on both; one unknown on x86_64 (see "Step 4") |
 
 The 33 failures are every test of the 7 targets which talk to a daemon
 (`monero-simple-request-rpc --test tests`, and `monero-wallet --test add_data`, `decoys`,
@@ -237,48 +287,133 @@ not they are built. **Scanners which read `Cargo.lock` (cargo-audit and similar 
 reporting RUSTSEC-2026-0387 for it.** That report is about a crate which is not compiled. Removing the entry means forking ciphersuite to drop those optional dependencies; the
 other option is to record it as an accepted finding with this explanation.
 
-### Step 4: porting the constant-time drivers
+### Step 4: constant-time checks
 
-Not done; `Veylorahlab/veylorah` was not available here. What the port needs, from this side:
+`external/checkct-0.7/checkct` is a cargo-checkct workspace with three drivers, ported from
+`external/crypto-bigint-veylorah/checkct` in `Veylorahlab/veylorah` (54498e6). BINSEC executes
+each entry point symbolically on the compiled binary, with the operands marked secret, and
+reports any branch, memory address or division operand which depends on them.
 
-1. Renamed targets. Drivers written for 0.5.5 names must move to: `sbb` -> `borrowing_sub`,
-   `adc` -> `carrying_add`, `mac` -> `carrying_mul_add` (argument order changes),
-   `mul_wide` / `square_wide` -> `widening_mul` / `widening_square`, `Residue` ->
-   `ConstMontyForm`, `DynResidue` -> `FixedMontyForm`, `CtChoice` -> `ctutils::Choice`.
-2. The functions on a secret path now, which the drivers should cover:
-   - through dalek-ff-group's `FieldElement` (Selene scalars, branch blinds):
-     `ConstMontyForm::{new, retrieve, add, sub, mul, square, neg}`, its `subtle`
-     `ct_eq` / `conditional_select`, `Uint::rem` (512 by 256 bits, wide reduction),
-     `Uint::{from_le_slice, to_le_bytes}`, `Integer::is_odd`, `ct_lt`;
-   - through helioselene: `Uint::{widening_mul, widening_square, borrowing_sub, wrapping_add,
-     wrapping_sub, shl_vartime(1), shr_vartime(1)}`, `Limb::{carrying_mul_add, carrying_add,
-     wrapping_neg}`, and `ct_eq` / `conditional_select` on `Uint` and `Limb`;
-   - through monero-ed25519's Elligator 2: `ConstMontyForm::{invert, pow}` in addition. `invert`
-     is a different algorithm in 0.7 (safegcd). Its input is normally public (a hash of an output
-     key), so decide whether it is in scope.
-   - compile time only, not in scope: everything in ec-divisors, `pow` / `invert` /
-     `wrapping_div` in dalek-ff-group's constants, `Uint::rem` in `HelioseleneField::from_u256`.
-3. New drivers for helioselene's own code: `overflowing_add`, `overflowing_sub`,
-   `add_with_bounded_overflow`, `sub_with_bounded_overflow`, then `red256`, `red512`, `invert`
-   as wholes. These matter most, because this is where Veylorah's code changed.
-4. Constant-time selection moved out of crypto-bigint into ctutils and cmov. The in-tree 0.5.5
-   copy has no equivalent, so those two crates need drivers of their own or a decision to rely
-   on upstream's.
-5. Build the drivers exactly as the wallet builds the library: release profile, thin LTO, one
-   codegen unit, `panic = "abort"`, `overflow-checks = false` for the three crates above and
-   `true` elsewhere, Rust 1.97.1, once per target architecture. A result from another profile
-   says nothing about the shipped binary.
-6. Upstream runs `cargo checkct` on crypto-bigint since 0.7.6. If the existing drivers use the
-   same tool, upstream's harnesses are the starting point for item 2.
+| Driver | Entry points | What they call |
+|---|---|---|
+| `bigint` | 28 | crypto-bigint 0.7.12: `ConstMontyForm` add, sub, mul, square, neg, new/retrieve, pow, invert, `subtle` equality and selection; `FixedMontyForm` mul; `Uint` 512 by 256 bit `rem`, `widening_mul`, `widening_square`, `borrowing_sub`, `wrapping_add`/`sub`, shifts by one, `to_le_bytes`, `is_odd`, `ct_lt`/`ct_eq`/select; `Limb` `carrying_add`, `borrowing_sub`, `carrying_mul_add`, `wrapping_neg`, `ct_eq`/select. ctutils `Choice`, `CtEq`, `CtSelect`, `CtOption`. cmov `cmovnz`, `cmovz`, `cmoveq`, `cmovne`. |
+| `dalek_field` | 24 | `FieldElement` of both forks (12 each for 0.5.0 and 0.4.6): random, wide reduction, mul, square/double, add/sub/neg, pow, invert, sqrt, sqrt_ratio, to_repr/is_odd, from_repr, ct_eq/select/is_zero. |
+| `helioselene_field` | 17 | The four carry and borrow helpers, `red256` and `red512` directly (through the `checkct` feature), then the public API: random, wide_reduce, mul, square/double, add/sub/neg, invert, pow, sqrt, to_repr/is_odd, from_repr, ct_eq/select/is_zero. |
+
+The profile is the wallet's: `opt-level = 3`, thin LTO, one codegen unit, `panic = "abort"`,
+overflow checks on, and off for crypto-bigint, ctutils and cmov. The forks are patched in as in
+the wallet. Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`.
+
+#### Results
+
+Run on 23 and 24 Dec 2026 with BINSEC 0.11.3 (bitwuzla 1.0.6, unisim_archisec 0.0.14), cargo-checkct
+07b8c87, Rust 1.97.0, checks `control-flow,memory-access,dividend,divisor`, `--all-leaks`,
+timeout 3600 s. Every entry point reported secure was explored to its end as a single path,
+with no division instruction in any of them.
+
+| | x86_64 | aarch64 |
+|---|---|---|
+| `bigint` (28) | 27 secure, `monty_invert` unknown; 28 secure with the `movmskps` model | 28 secure |
+| `dalek_field` (24) | 24 secure | 24 secure |
+| `helioselene_field` (17) | 16 secure, `red256` **insecure** | 16 secure, `red256` **insecure** |
+
+x86_64 was also run with `-C llvm-args=-x86-cmov-converter=false`, the flag
+`Veylorahlab/veylorah` now builds the library with: the same result, 68 secure and `red256`
+insecure.
+
+**`red256`: insecure.** "Instruction 0x20662a has control flow leak" on x86_64 and "Instruction
+0x214358 has control flow leak" on aarch64. In both binaries it is the first branch of the
+function, `test %r9,%r9; js` and `tbnz x10, #63`: a jump on the top bit of the secret input,
+from `red.rs` line 10, and the only leak on the two paths. The source computes a mask from that bit and adds `mask & distance`; the
+compiler replaced the masked additions by a branch around them. The line is upstream's and is
+not one this branch changed, the carries are not involved, and switching the x86 cmov
+conversion off does not remove it. `red256` has no caller: `verified/mod.rs` re-exports it
+under `#[allow(unused)]` and only `red512` is used, so the branch is not in the wallet's
+library. It was not checked whether the 0.5.5 build compiles `red256` the same way; its drivers
+never called it. To decide: delete `red256`, or harden it and extend the equivalence argument
+for the verified code. Until then `cargo checkct run` exits with "Insecure code!".
+
+**`monty_invert` on x86_64: unknown without the model.** BINSEC stops at 0x20446e with
+`Cut path 0 (uninterpreted "KO")` after 70,582 instructions and no leak. The instruction is
+`movmskps %xmm0,%eax`, from ctutils' `nz_u64` inlined into crypto-bigint's safegcd inversion,
+which BINSEC's x86 decoder does not interpret. `external/checkct-0.7/movmskps.binsec` models
+exactly that encoding and `test-model.py` checks the model against the processor and against a
+secret-input control (it passed). With the model appended to cargo-checkct's script template
+the same binary is reported secure. The model is x86 only and breaks the aarch64 scripts, so
+the two targets cannot share one modelled run. The wallet reaches this inversion only through
+Elligator 2, on a value derived from a hash of an output key.
+
+What "secure" covers, and what it does not:
+
+- The compiled driver, not the wallet's library. The drivers are freestanding `no_std`
+  programs; the same source is inlined differently inside `libfcmp_pp_rust.a`. The `red256`
+  result shows the compiler does turn masks into branches in this code, so the release library
+  still needs its own check (the branch scanner of `Veylorahlab/veylorah`'s packaging, or
+  BINSEC on the library's entry points).
+- Rust 1.97.0. The toolchain file pins 1.97.1, which could not be downloaded here.
+- x86_64 and aarch64 Linux only. cargo-checkct has no support for Windows or macOS object
+  formats, and 32-bit targets were not built.
+- Instruction timing is assumed independent of data, apart from division operands, which were
+  checked. Multiplication (`--checks multiplication`, experimental) was not.
+- Point arithmetic, ec-divisors and the proof code above the fields have no drivers. The fields
+  are what the reference drivers covered.
+
+#### Running it
+
+BINSEC 0.11 or later and cargo-checkct are needed:
+
+```
+opam install binsec unisim_archisec bitwuzla
+cargo install --locked --git https://github.com/Ledger-Donjon/cargo-checkct cargo-checkct
+```
+
+The drivers use `-Zbuild-std`, and `rust-toolchain.toml` pins the stable compiler the wallet is
+built with, so cargo has to be told to accept unstable options:
+
+```
+RUSTC_BOOTSTRAP=1 cargo checkct run -d external/checkct-0.7 --timeout 3600 \
+  --checks control-flow,memory-access,dividend,divisor --all-leaks
+```
+
+For the x86_64 run with the `movmskps` model, check the model, append it to the template of a
+cargo-checkct checkout, install that build, and ignore its aarch64 results:
+
+```
+python3 external/checkct-0.7/test-model.py
+python3 - <<'PY'
+from pathlib import Path
+model = Path("external/checkct-0.7/movmskps.binsec").read_text()
+with Path("../cargo-checkct/template/driver.binsec").open("a") as out:
+    out.write("\n" + model.replace("{", "{{").replace("}", "}}"))
+PY
+cargo install --locked --path ../cargo-checkct
+```
+
+To check x86_64 as `Veylorahlab/veylorah` builds it, add
+`"-C", "llvm-args=-x86-cmov-converter=false"` to the x86_64 `rustflags` in
+`external/checkct-0.7/checkct/.cargo/config.toml`. cargo-checkct ignores `RUSTFLAGS`.
+
+On the build machine the pinned toolchain and its `rust-src` could not be downloaded. The runs
+above used the installed 1.97.0 (`rustup override set stable` in the workspace) with the
+standard library sources of the 1.97.0 tag (2d8144b) from GitHub. menhir, which BINSEC needs to
+build, was taken from Ubuntu's source package (20231231) because its own server was not
+reachable.
 
 ### Left to do
 
-- Step 4, as above.
+- Decide what to do with `red256` (see "Step 4").
+- Decide how 32-bit ARM is handled (see "C interface"), and run `tools/c-abi-check` and
+  `tools/fcmp-vectors` on i686 and riscv64 if those are still release targets.
+- Rerun the constant-time drivers on Rust 1.97.1, add them to CI with the `movmskps` model for
+  x86_64, and check the release library itself, not only the drivers.
+- Carry `-x86-cmov-converter=false` over from `Veylorahlab/veylorah` when the code moves; this
+  repository's baseline predates it.
 - Step 5: independent review by Ashar, then a testnet build. Suggested order for the review:
   the two helioselene commits (API port, then carries), `field.rs` in the forks, the profile
-  override, the C interface section above, then rerun `compare-with-baseline.sh`.
+  override, the C interface section above, the step 4 results, then rerun
+  `compare-with-baseline.sh`.
 - Rerun the monero-oxide-veylorah tests on Rust 1.97.1, including `prove_benchmark`.
-- Run `tools/c-abi-check` and `tools/fcmp-vectors` on aarch64 and a 32-bit target.
+- Run `tools/fcmp-vectors` on aarch64 (only `tools/c-abi-check` was run there).
 - Decide what to do about the 0.5.5 entry left in the lock files.
 - MSRV: crypto-bigint 0.7.12 needs Rust 1.87. The `rust-version` fields of the in-tree crates
   (1.65 to 1.73, inherited from upstream) are now too low and were left as they are.
