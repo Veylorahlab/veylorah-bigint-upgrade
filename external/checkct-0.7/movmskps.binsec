@@ -1,0 +1,6 @@
+# Only these three bytes are modelled. Other register encodings use the decoder.
+# If the decoder cannot interpret one, the required check stays inconclusive.
+# Legacy MOVMSKPS EAX,XMM0 (0f 50 c0). Preserve flags and all source bits.
+replace opcode 0f 50 c0 by
+  rax := uext64 (xmm0{127..127} :: xmm0{95..95} :: xmm0{63..63} :: xmm0{31..31})
+end

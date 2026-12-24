@@ -1,0 +1,22 @@
+[build]
+# x86_64 and 64-bit ARM Linux, the two architectures cargo-checkct can analyse out of those the
+# wallet is released for. It has no support for Windows or macOS object formats.
+target = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+# The drivers are freestanding, so rust-lld can link them on any host without a cross gcc.
+# It is set through rustflags, which (unlike `linker`) do not apply to build scripts.
+# A static relocation model ensures that binsec sees absolute entrypoint addresses.
+# `--undefined` keeps `__checkct_public_rand` in the binary: no driver here uses public
+# randomness, and the binsec script cargo-checkct writes names the symbol unconditionally.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld", "-C", "relocation-model=static", "-C", "link-arg=--undefined=__checkct_public_rand"]
+
+# Native libraries are not linked, since crates detecting CPU features at runtime depend on libc.
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld", "-C", "relocation-model=static", "-C", "link-arg=--undefined=__checkct_public_rand", "-Z", "link-native-libraries=no"]
+
+[unstable]
+# alloc is needed because dalek-ff-group enables `alloc` features in its dependencies; without it
+# here the prebuilt alloc pulls in a second copy of core (E0152 duplicate lang item).
+build-std = ["core", "alloc", "panic_abort"]
+build-std-features = ["compiler-builtins-mem"]
