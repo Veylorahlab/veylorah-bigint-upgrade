@@ -10,9 +10,10 @@ use super::*;
 ///   /blob/9da40f40d62776d380f4423124ae7ca6b956f12b/src/crypto_bigint_0_5_5/Limb.dfy#L342-L355
 ///
 /// Veylorah: the two borrows are produced as words by `overflowing_sub`, not taken as `bool`s
-/// from `Word::overflowing_sub`. The values returned are identical for every input.
+/// from `Word::overflowing_sub`. The values returned are identical for every input. It is
+/// `pub(super)` only so that the `checkct` module can call it.
 #[inline(always)]
-fn sub_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
+pub(super) fn sub_with_bounded_overflow(a: Limb, b: Limb, c: Limb) -> (Limb, Limb) {
   let (limb, borrow1) = overflowing_sub(a, b);
   let (limb, borrow2) = overflowing_sub(limb, c);
   (limb, borrow1 | borrow2)

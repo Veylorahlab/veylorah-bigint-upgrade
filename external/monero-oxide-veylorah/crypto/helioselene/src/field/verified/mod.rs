@@ -22,6 +22,10 @@ pub(super) use sqrt::sqrt;
 mod invert;
 pub(super) use invert::invert;
 
+// Veylorah: entry points for the constant-time drivers. Not part of the verified code.
+#[cfg(feature = "checkct")]
+pub mod checkct;
+
 /// The distance between the modulus and 2**255.
 const MODULUS_255_DISTANCE: U128 = U128::from_be_hex("08cab7e2e6960ce8067af49720ee20ad");
 

@@ -42,8 +42,15 @@ fetched from the upstream git repository any more.
 4. `Cargo.toml`: release and bench builds compile crypto-bigint, ctutils and cmov with
    `overflow-checks = false`. crypto-bigint 0.7 states that its constant-time behaviour assumes
    that setting; the workspace turns overflow checks on for every other crate, as before.
+5. `crypto/helioselene`: a `checkct` feature, off by default and enabled only by the
+   constant-time drivers in `external/checkct-0.7`. It adds `src/field/verified/checkct.rs`,
+   six public functions which each call one private function and do nothing else
+   (`overflowing_add`, `overflowing_sub`, `add_with_bounded_overflow`,
+   `sub_with_bounded_overflow`, `red256`, `red512`), re-exported as `helioselene::checkct`.
+   `sub_with_bounded_overflow` in `invert.rs` became `pub(super)` so that module can call it.
+   Without the feature the crate compiles exactly as before.
 
-Outputs are unchanged by 2, 3 and 4: `tools/fcmp-vectors` at the repository root compares field
+Outputs are unchanged by 2, 3, 4 and 5: `tools/fcmp-vectors` at the repository root compares field
 and curve arithmetic, hash to point, tree hashes, FCMP++ proofs and multisig signatures byte for
 byte against the build before these changes. FCMP++ multisig uses the upstream
 `sal::legacy_multisig::SalLegacyAlgorithm` unchanged.

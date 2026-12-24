@@ -72,3 +72,6 @@ std = [
   "ciphersuite/std",
 ]
 default = ["std"]
+# Veylorah: exposes the otherwise private carry, borrow and reduction functions to the
+# constant-time drivers in `external/checkct-0.7`. Never enabled by the wallet.
+checkct = []

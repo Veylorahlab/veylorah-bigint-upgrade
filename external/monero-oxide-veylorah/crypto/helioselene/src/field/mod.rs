@@ -15,6 +15,8 @@ use crypto_bigint::{NonZero, Limb, U128, U256};
 use group::ff::{Field, FieldBits, PrimeField, PrimeFieldBits, FromUniformBytes};
 
 mod verified;
+#[cfg(feature = "checkct")]
+pub use verified::checkct;
 
 /// The field novel to Helios/Selene.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
