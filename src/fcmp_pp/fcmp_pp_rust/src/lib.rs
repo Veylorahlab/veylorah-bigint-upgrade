@@ -1,3 +1,15 @@
+// Veylorah: `SeleneScalar` and `HeliosScalar` are passed to and from C by value. Both are a
+// `crypto_bigint::Uint<4>` underneath. Up to crypto-bigint 0.5.5 this crate was built with a
+// patched crypto-bigint whose only change was `#[repr(C)]` on `Uint` and `Residue`. crypto-bigint
+// 0.7 is used as published, where `Uint` and `ConstMontyForm` have Rust's default representation,
+// so rustc reports every `extern "C"` function using them here.
+//
+// The warning is silenced because the layout C relies on is checked at compile time instead: the
+// static assertions below fix the size and alignment of both scalars and both points, and a
+// 32-byte type whose only non-zero-sized field is a `[Limb; 4]` can only hold those limbs at
+// offset 0. See "C interface" in the repository README for what that does and does not cover.
+#![allow(improper_ctypes_definitions)]
+
 use rand_core::OsRng;
 
 use ciphersuite::{
@@ -61,6 +73,15 @@ macro_rules! static_assert_alignment {
 
 static_assert_size_eq!(SeleneScalar, 32);
 static_assert_alignment!(SeleneScalar, size_of::<usize>());
+
+// Veylorah: the remaining types C holds by value. fcmp++.h declares each scalar as
+// `uintptr_t[32 / sizeof(uintptr_t)]` and each point as three scalars of the other curve.
+static_assert_size_eq!(HeliosScalar, 32);
+static_assert_alignment!(HeliosScalar, size_of::<usize>());
+static_assert_size_eq!(HeliosPoint, 3 * 32);
+static_assert_alignment!(HeliosPoint, size_of::<usize>());
+static_assert_size_eq!(SelenePoint, 3 * 32);
+static_assert_alignment!(SelenePoint, size_of::<usize>());
 
 static_assert_size_eq!(OutputTuple, 32*3);
 static_assert_alignment!(OutputTuple, 1);

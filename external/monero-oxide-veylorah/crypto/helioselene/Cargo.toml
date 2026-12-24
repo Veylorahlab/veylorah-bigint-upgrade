@@ -33,7 +33,7 @@ tap = { version = "1.0.1", default-features = false }
 ff = { version = "0.13", default-features = false, features = ["bits"] }
 group = { version = "0.13", default-features = false }
 
-crypto-bigint = { version = "0.5.5", default-features = false, features = ["zeroize"] }
+crypto-bigint = { version = "0.7.12", default-features = false, features = ["zeroize", "subtle"] }
 
 dalek-ff-group = { version = "0.5", default-features = false }
 
@@ -44,8 +44,6 @@ ciphersuite = { version = "0.4.2", default-features = false }
 hex = "0.4"
 
 rand_core = { version = "0.6", features = ["std"] }
-
-crypto-bigint = { version = "0.5", default-features = false, features = ["rand"] }
 
 ff-group-tests = "0.13"
 
@@ -74,3 +72,6 @@ std = [
   "ciphersuite/std",
 ]
 default = ["std"]
+# Veylorah: exposes the otherwise private carry, borrow and reduction functions to the
+# constant-time drivers in `external/checkct-0.7`. Never enabled by the wallet.
+checkct = []

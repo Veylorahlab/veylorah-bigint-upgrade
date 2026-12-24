@@ -10,11 +10,13 @@ use zeroize::{DefaultIsZeroes, Zeroize as _};
 
 use rand_core::RngCore;
 
-use crypto_bigint::{Encoding as _, Word, Limb, U128, U256};
+use crypto_bigint::{NonZero, Limb, U128, U256};
 
 use group::ff::{Field, FieldBits, PrimeField, PrimeFieldBits, FromUniformBytes};
 
 mod verified;
+#[cfg(feature = "checkct")]
+pub use verified::checkct;
 
 /// The field novel to Helios/Selene.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -164,7 +166,7 @@ impl HelioseleneField {
   /// This should only be called at time of compile as it defers to a less efficient
   /// implementation.
   pub(crate) const fn from_u256(value: &U256) -> Self {
-    Self(value.const_rem(&MODULUS).0)
+    Self(value.rem(&NonZero::<U256>::new_unwrap(MODULUS)))
   }
 
   /// Perform an exponentation.
@@ -265,7 +267,7 @@ impl PrimeFieldBits for HelioseleneField {
   }
 
   fn char_le_bits() -> FieldBits<Self::ReprBits> {
-    MODULUS.to_le_bytes().into()
+    <[u8; 32]>::from(MODULUS.to_le_bytes()).into()
   }
 }
 
@@ -281,20 +283,20 @@ impl FromUniformBytes<64> for HelioseleneField {
 mod tests_assuming_64_bits {
   use super::*;
 
-  #[inline(always)]
-  fn lo_hi_concat<T, S: crypto_bigint::Concat<Output = T>>(a: &S, b: &S) -> T {
-    S::concat(b, a)
-  }
+  // `Uint::rem` reduces a 512-bit value by the 256-bit modulus directly
+  const NON_ZERO_MODULUS: NonZero<U256> = NonZero::<U256>::new_unwrap(MODULUS);
 
   #[test]
   fn test_wide_reduction() {
-    use crypto_bigint::Random as _;
+    use rand_core::RngCore as _;
     for _ in 0 .. 1000 {
-      let to_reduce = crypto_bigint::U512::random(&mut rand_core::OsRng);
-      let reduced = to_reduce.checked_rem(&lo_hi_concat(&MODULUS, &U256::ZERO)).unwrap();
-      let reduced_apo = HelioseleneField::wide_reduce(to_reduce.to_le_bytes());
+      let mut bytes = [0; 64];
+      rand_core::OsRng.fill_bytes(&mut bytes);
+      let to_reduce = crypto_bigint::U512::from_le_slice(&bytes);
+      let reduced = to_reduce.rem(&NON_ZERO_MODULUS);
+      let reduced_apo = HelioseleneField::wide_reduce(to_reduce.to_le_bytes().into());
       assert_eq!(
-        &reduced.as_limbs()[.. 4],
+        reduced.as_limbs(),
         reduced_apo.0.as_limbs(),
         "failed to reduce {:?}",
         to_reduce.to_words(),
@@ -302,10 +304,10 @@ mod tests_assuming_64_bits {
     }
 
     let to_reduce = crypto_bigint::U512::MAX;
-    let reduced = to_reduce.checked_rem(&lo_hi_concat(&MODULUS, &U256::ZERO)).unwrap();
-    let reduced_apo = HelioseleneField::wide_reduce(to_reduce.to_le_bytes());
+    let reduced = to_reduce.rem(&NON_ZERO_MODULUS);
+    let reduced_apo = HelioseleneField::wide_reduce(to_reduce.to_le_bytes().into());
     assert_eq!(
-      &reduced.as_limbs()[.. 4],
+      reduced.as_limbs(),
       reduced_apo.0.as_limbs(),
       "failed to reduce {:?}",
       to_reduce.to_words(),

@@ -1,0 +1,60 @@
+[package]
+name = "fcmp-vectors"
+version = "0.0.0"
+description = "Deterministic output vectors for Veylorah's FCMP++ Rust code, used to compare builds byte for byte"
+edition = "2021"
+publish = false
+
+# Kept out of both workspaces on purpose: this crate is built once against each tree being compared
+[workspace]
+
+# No unit tests: `src/main.rs` includes the C interface crate's `msig.rs`, whose own test module
+# only resolves inside that crate. The comparison with the baseline is `tests/baseline.rs`.
+[[bin]]
+name = "fcmp-vectors"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+rand_core = { version = "0.6", default-features = false, features = ["std"] }
+rand_chacha = { version = "0.3", default-features = false, features = ["std"] }
+zeroize = { version = "1", default-features = false, features = ["std"] }
+
+multiexp = { version = "0.5", default-features = false, features = ["batch"] }
+ciphersuite = { version = "0.4.2", features = ["ed25519"] }
+dalek-ff-group = "0.5.0"
+flexible-transcript = { version = "0.3", default-features = false, features = ["std", "recommended"] }
+modular-frost = { version = "0.11", default-features = false, features = ["ed25519"] }
+
+helioselene = { path = "../../external/monero-oxide-veylorah/crypto/helioselene" }
+generalized-bulletproofs = { path = "../../external/monero-oxide-veylorah/crypto/generalized-bulletproofs" }
+ec-divisors = { path = "../../external/monero-oxide-veylorah/crypto/divisors", features = ["ed25519"] }
+full-chain-membership-proofs = { path = "../../external/monero-oxide-veylorah/crypto/fcmps" }
+monero-fcmp-plus-plus-generators = { path = "../../external/monero-oxide-veylorah/monero-oxide/ringct/fcmp++/generators" }
+monero-fcmp-plus-plus = { path = "../../external/monero-oxide-veylorah/monero-oxide/ringct/fcmp++", features = ["multisig"] }
+monero-ed25519 = { path = "../../external/monero-oxide-veylorah/monero-oxide/ed25519" }
+
+# The [patch.crates-io] section below must match src/fcmp_pp/fcmp_pp_rust/Cargo.toml of the tree
+# this crate is built against. compare-with-baseline.sh rewrites it for the baseline tree.
+[patch.crates-io]
+dalek-ff-group = { path = "../../external/dalek-ff-group-veylorah" }
+dalek-ff-group-04 = { package = "dalek-ff-group", path = "../../external/dalek-ff-group-0.4-veylorah" }
+
+# Same code generation settings as src/fcmp_pp/fcmp_pp_rust
+[profile.release]
+lto = "thin"
+panic = "abort"
+overflow-checks = true
+codegen-units = 1
+
+# As in src/fcmp_pp/fcmp_pp_rust/Cargo.toml (see the note there)
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
+
+[profile.test]
+opt-level = 3
+overflow-checks = true

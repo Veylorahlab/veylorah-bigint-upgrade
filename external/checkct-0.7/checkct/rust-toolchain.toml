@@ -1,0 +1,7 @@
+[toolchain]
+# The compiler the wallet's Rust code is built with (external/monero-oxide-veylorah pins the same
+# release), so that the drivers get the code generation of the shipped library. The drivers need
+# the unstable `-Zbuild-std`; on a stable toolchain that means running with RUSTC_BOOTSTRAP=1.
+channel = "1.97.1"
+profile = "minimal"
+components = ["rust-src"]

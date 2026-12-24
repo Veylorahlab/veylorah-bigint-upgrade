@@ -31,8 +31,12 @@ rand_chacha = { version = "0.3", default-features = false, features = ["std"] }
 flexible-transcript = { version = "0.3", default-features = false, features = ["std", "recommended"] }
 modular-frost = { version = "0.11", default-features = false, features = ["ed25519"] }
 
+# Veylorah: dalek-ff-group has no release on crypto-bigint 0.7. Both releases in the dependency
+# graph (0.5.0 for the FCMP++ crates and modular-frost, 0.4.6 for ciphersuite 0.4.2) are replaced
+# by the in-tree forks, which differ from the published crates only in their use of crypto-bigint.
 [patch.crates-io]
-crypto-bigint = { git = "https://github.com/kayabaNerve/crypto-bigint", branch = "c-repr" }
+dalek-ff-group = { path = "../../../external/dalek-ff-group-veylorah" }
+dalek-ff-group-04 = { package = "dalek-ff-group", path = "../../../external/dalek-ff-group-0.4-veylorah" }
 
 [profile.dev]
 lto = "off"
@@ -44,6 +48,19 @@ lto = "thin"
 panic = "abort"
 overflow-checks = true
 codegen-units = 1
+
+# Veylorah: crypto-bigint 0.7 documents that its constant-time behaviour assumes an optimized
+# build with `debug-assertions = false` and `overflow-checks = false`, and that either option can
+# introduce branches on secret values even when nothing overflows. This crate sets
+# `overflow-checks = true` for release builds, so it is switched back off for crypto-bigint and
+# the two crates its constant-time selection is built on. Their results are unaffected. Every
+# other crate keeps its overflow checks.
+[profile.release.package.crypto-bigint]
+overflow-checks = false
+[profile.release.package.ctutils]
+overflow-checks = false
+[profile.release.package.cmov]
+overflow-checks = false
 
 [profile.dev.package]
 subtle = { opt-level = 3 }
