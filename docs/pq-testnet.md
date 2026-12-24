@@ -182,6 +182,7 @@ so a generated payment cannot be spent onward. That needs the wallet.
 
 - All five lab frames and the generated ones verify; the lab's own validation tests for the
   shared commitment and the 32 public values pass against this build.
+- Every single bit of one A8 frame (393,216 one-bit changes of `two.a8`) is rejected.
 - Bit flips over the header, notes, proof and padding of every frame are rejected, as are
   wrong lengths, the other profile's length, wrong version and profile bytes, and a frame
   carried to another network.
